@@ -1,0 +1,894 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>RadarPulse — 5.8 GHz Real-Time Vitals &amp; Micro-Doppler Radar</title>
+<style>
+  :root {
+    --bg: #060a13;
+    --panel: #0e1628;
+    --panel-2: #111d36;
+    --border: #1d2b45;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --dim: #64748b;
+    --cyan: #38bdf8;
+    --emerald: #34d399;
+    --amber: #fbbf24;
+    --rose: #fb7185;
+    --indigo: #818cf8;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: radial-gradient(1100px 520px at 15% -12%, #0e2042 0%, var(--bg) 58%);
+    color: var(--text);
+    font-family: var(--sans);
+    min-height: 100vh;
+    padding: 16px 20px 22px;
+    line-height: 1.4;
+  }
+  .shell {
+    max-width: 1380px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 13px;
+  }
+
+  /* Header */
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 11px 16px;
+    background: rgba(14, 22, 40, 0.9);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    backdrop-filter: blur(8px);
+  }
+  .brand { display: flex; align-items: center; gap: 11px; flex-wrap: wrap; }
+  .pulse-dot {
+    width: 11px; height: 11px; border-radius: 50%;
+    background: var(--cyan); box-shadow: 0 0 12px var(--cyan);
+    animation: pulse 2s infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { transform: scale(1); opacity: 1; }
+    50% { transform: scale(1.28); opacity: 0.55; }
+  }
+  .brand h1 { font-size: 16px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
+  .brand-sub { font-size: 11.5px; color: var(--muted); font-family: var(--mono); }
+  .pill {
+    font-family: var(--mono); font-size: 10.5px; font-weight: 600;
+    padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border);
+    background: #162138; color: var(--cyan); letter-spacing: 0.04em;
+  }
+  .pill.sim { color: var(--indigo); border-color: rgba(129, 140, 248, 0.35); background: rgba(129, 140, 248, 0.1); }
+  .pill.replay { color: var(--amber); border-color: rgba(251, 191, 36, 0.35); background: rgba(251, 191, 36, 0.1); }
+  .pill.hw { color: var(--emerald); border-color: rgba(52, 211, 153, 0.35); background: rgba(52, 211, 153, 0.1); }
+
+  .header-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .status-badge {
+    font-family: var(--mono); font-size: 11.5px; font-weight: 700;
+    letter-spacing: 0.08em; padding: 6px 13px; border-radius: 999px;
+    border: 1px solid transparent; text-transform: uppercase; transition: all 0.2s;
+  }
+  .status-ok        { color: var(--emerald); background: rgba(52, 211, 153, 0.14); border-color: rgba(52, 211, 153, 0.45); }
+  .status-measuring { color: var(--amber);   background: rgba(251, 191, 36, 0.14); border-color: rgba(251, 191, 36, 0.45); }
+  .status-moving    { color: var(--rose);    background: rgba(251, 113, 133, 0.16); border-color: rgba(251, 113, 133, 0.5); }
+  .status-apnea     { color: #fecdd3;        background: rgba(225, 29, 72, 0.35);  border-color: var(--rose); animation: alertBlink 1s infinite; }
+  .status-noperson  { color: var(--muted);   background: rgba(148, 163, 184, 0.12); border-color: rgba(148, 163, 184, 0.35); }
+  @keyframes alertBlink {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(251, 113, 133, 0.5); }
+    50% { box-shadow: 0 0 18px 2px rgba(251, 113, 133, 0.75); }
+  }
+
+  .btn {
+    background: #162138; color: var(--text); border: 1px solid #2a3c5c;
+    border-radius: 8px; padding: 6px 11px; font-size: 12px; font-weight: 600;
+    cursor: pointer; text-decoration: none; display: inline-flex; align-items: center;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  .btn:hover { background: #1e2f50; border-color: #3d5682; }
+  .btn.active-red { background: rgba(251, 113, 133, 0.2); border-color: var(--rose); color: var(--rose); }
+  .btn.active-cyan { background: rgba(56, 189, 248, 0.16); border-color: var(--cyan); color: var(--cyan); }
+
+  /* Alert & Error banners */
+  .banner {
+    display: none; padding: 11px 16px; border-radius: 10px;
+    font-family: var(--mono); font-size: 13px; font-weight: 600;
+  }
+  .banner.error { background: rgba(251, 113, 133, 0.14); border: 1px solid rgba(251, 113, 133, 0.5); color: #fecdd3; }
+  .banner.apnea { background: rgba(225, 29, 72, 0.22); border: 1px solid var(--rose); color: #ffe4e6; }
+
+  /* Continuous Live Assessment Bar */
+  .assess-bar {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 9px 15px; border-radius: 11px;
+    background: rgba(17, 29, 54, 0.78); border: 1px solid var(--border);
+    font-family: var(--mono); font-size: 12px; color: var(--text);
+  }
+  .assess-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip {
+    padding: 2px 8px; border-radius: 6px; font-size: 11px;
+    background: rgba(56, 189, 248, 0.10); border: 1px solid rgba(56, 189, 248, 0.25); color: var(--cyan);
+  }
+  .chip.warn { background: rgba(251, 191, 36, 0.12); border-color: rgba(251, 191, 36, 0.35); color: var(--amber); }
+  .chip.ok   { background: rgba(52, 211, 153, 0.12); border-color: rgba(52, 211, 153, 0.35); color: var(--emerald); }
+  .metric-val.est { color: var(--amber); opacity: 0.88; font-size: 34px; }
+  .conf-bar { height: 4px; border-radius: 999px; background: #1c2942; overflow: hidden; margin-top: 2px; }
+  .conf-fill { height: 100%; width: 0%; transition: width 0.2s ease; }
+
+  /* 4 KPI Cards */
+  .cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  @media (max-width: 1020px) { .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 580px)  { .cards { grid-template-columns: 1fr; } }
+
+  .card {
+    background: linear-gradient(180deg, rgba(17, 29, 54, 0.94), rgba(14, 22, 40, 0.94));
+    border: 1px solid var(--border); border-radius: 13px;
+    padding: 14px 16px; display: flex; flex-direction: column; justify-content: space-between; gap: 7px;
+  }
+  .card-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .card-title { font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+  .tag {
+    font-family: var(--mono); font-size: 10px; padding: 2px 7px; border-radius: 6px;
+    background: rgba(148, 163, 184, 0.12); color: var(--muted);
+  }
+  .tag.hi { color: var(--cyan); background: rgba(56, 189, 248, 0.13); }
+  .metric-row { display: flex; align-items: baseline; gap: 7px; }
+  .metric-val {
+    font-family: var(--mono); font-variant-numeric: tabular-nums;
+    font-size: 38px; font-weight: 700; line-height: 1.05; color: #f8fafc;
+  }
+  .metric-val.br-on { color: var(--cyan); }
+  .metric-val.hr-on { color: var(--emerald); }
+  .metric-val.ap-on { color: var(--rose); }
+  .metric-unit { font-size: 13px; color: var(--muted); font-family: var(--mono); }
+  .card-sub {
+    display: flex; justify-content: space-between; gap: 8px;
+    font-family: var(--mono); font-size: 11px; color: var(--dim);
+  }
+
+  .motion-detail { font-size: 13px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .meter-track { position: relative; height: 9px; border-radius: 999px; background: #1c2942; overflow: hidden; }
+  .meter-fill { height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, var(--cyan), var(--emerald)); transition: width 0.15s ease; }
+  .meter-thresh { position: absolute; top: 0; bottom: 0; left: 30%; width: 2px; background: rgba(251, 113, 133, 0.9); }
+
+  /* Two-column visualization rows */
+  .viz-row { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr); gap: 13px; }
+  @media (max-width: 960px) { .viz-row { grid-template-columns: 1fr; } }
+
+  .panel {
+    background: rgba(14, 22, 40, 0.92); border: 1px solid var(--border);
+    border-radius: 13px; padding: 13px 15px 12px;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .panel-title { font-size: 11.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text); }
+  .panel-meta { font-family: var(--mono); font-size: 10.5px; color: var(--muted); }
+  canvas { display: block; width: 100%; border-radius: 8px; background: #060a13; }
+  #waveCanvas  { height: 215px; }
+  #iqCanvas    { height: 215px; }
+  #wfCanvas    { height: 250px; }
+  #trendCanvas { height: 92px; }
+
+  /* Session timeline bar & event feed */
+  .timeline-bar {
+    height: 11px; border-radius: 999px; overflow: hidden;
+    display: flex; background: #162138;
+  }
+  .tl-seg { height: 100%; transition: width 0.3s ease; }
+  .tl-legend {
+    display: flex; flex-wrap: wrap; gap: 10px;
+    font-family: var(--mono); font-size: 10.5px; color: var(--muted);
+  }
+  .tl-legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .swatch { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
+
+  .event-list {
+    display: flex; flex-direction: column; gap: 4px;
+    max-height: 106px; overflow-y: auto; padding-right: 4px;
+    font-family: var(--mono); font-size: 11px;
+  }
+  .ev-item { display: flex; gap: 8px; padding: 3px 6px; border-radius: 6px; background: rgba(255,255,255,0.02); }
+  .ev-t { color: var(--dim); flex-shrink: 0; }
+  .ev-ok    { color: var(--emerald); }
+  .ev-warn  { color: var(--amber); }
+  .ev-alert { color: var(--rose); font-weight: 700; }
+  .ev-info  { color: var(--cyan); }
+  .ev-muted { color: var(--muted); }
+
+  footer {
+    display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px;
+    font-size: 11px; color: var(--dim); font-family: var(--mono); padding: 2px 4px;
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+  <header>
+    <div class="brand">
+      <div class="pulse-dot" id="liveDot"></div>
+      <div>
+        <h1>RadarPulse</h1>
+        <div class="brand-sub">5.8 GHz Coherent 2R2T FMCW Radar</div>
+      </div>
+      <div class="pill" id="modePill">CONNECTING...</div>
+      <div class="pill" id="chirpPill">8-CHIRP AVG</div>
+    </div>
+    <div class="header-right">
+      <div class="status-badge status-measuring" id="statusBadge">MEASURING</div>
+      <button class="btn" id="btnSound" title="Audio chime on breath pause">Sound: Off</button>
+      <button class="btn" id="btnPause">Pause</button>
+      <button class="btn" id="btnReset">Reset</button>
+      <button class="btn" id="btnRecord">Record</button>
+      <a class="btn" href="/api/export.csv" download="radarpulse_session.csv">Export CSV</a>
+    </div>
+  </header>
+
+  <div class="banner error" id="errorBanner"></div>
+  <div class="banner apnea" id="apneaBanner">BREATH PAUSE DETECTED — Chest motion flatlined</div>
+
+  <div class="assess-bar">
+    <span id="assessText">Waiting for radar signal...</span>
+    <div class="assess-chips">
+      <span class="chip" id="presChip">Presence: --%</span>
+      <span class="chip" id="depthChip">Depth: --</span>
+      <span class="chip" id="regChip">Regularity: --%</span>
+      <span class="chip" id="dopplerChip">Doppler: 0 mrad/s</span>
+    </div>
+  </div>
+
+  <section class="cards">
+    <div class="card">
+      <div class="card-head">
+        <span class="card-title">Breathing Rate</span>
+        <span class="tag hi" id="brConfTag">CONF 0%</span>
+      </div>
+      <div class="metric-row">
+        <span class="metric-val" id="brVal">--</span>
+        <span class="metric-unit">/min</span>
+      </div>
+      <div class="conf-bar"><div class="conf-fill" id="brConfFill" style="background: var(--cyan);"></div></div>
+      <div class="card-sub">
+        <span id="brSnr">Peak SNR: --</span>
+        <span id="brWinTag">0 / 30 s</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <span class="card-title">Heart Rate</span>
+        <span class="tag" id="hrConfTag">EST 0%</span>
+      </div>
+      <div class="metric-row">
+        <span class="metric-val" id="hrVal">--</span>
+        <span class="metric-unit">bpm</span>
+      </div>
+      <div class="conf-bar"><div class="conf-fill" id="hrConfFill" style="background: var(--emerald);"></div></div>
+      <div class="card-sub">
+        <span id="hrSnr">Estimating (0.8–2.5 Hz)</span>
+        <span id="hrHarmTag">experimental</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <span class="card-title">Breath-Pause Watch</span>
+        <span class="tag" id="apneaCountTag">0 events</span>
+      </div>
+      <div class="metric-row">
+        <span class="metric-val" id="apneaVal">Clear</span>
+        <span class="metric-unit" id="apneaUnit"></span>
+      </div>
+      <div class="card-sub">
+        <span id="apneaSub">Triggers after ~8 s flatline</span>
+        <span id="activityTag">Still</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <span class="card-title">Motion &amp; RF Signal</span>
+        <span class="tag" id="rateTag">0.0 Hz</span>
+      </div>
+      <div class="motion-detail" id="statusDetail">Waiting for signal...</div>
+      <div class="meter-track" title="3-8 Hz phase residual (red marker = 1.5 mrad threshold)">
+        <div class="meter-fill" id="motionFill"></div>
+        <div class="meter-thresh"></div>
+      </div>
+      <div class="card-sub">
+        <span id="motionVal">3-8 Hz: -- mrad</span>
+        <span id="rxInfo">RX: --</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="viz-row">
+    <div class="panel">
+      <div class="panel-head">
+        <span class="panel-title">Live Chest-Motion Trace</span>
+        <span class="panel-meta">Band-passed phase of z / mean(z) · rel. units (last 30 s)</span>
+      </div>
+      <canvas id="waveCanvas"></canvas>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <span class="panel-title">IQ Phase-Arc Scope</span>
+        <span class="panel-meta">z / mean(z) − 1 · last 10 s</span>
+      </div>
+      <canvas id="iqCanvas"></canvas>
+    </div>
+  </section>
+
+  <section class="viz-row">
+    <div class="panel">
+      <div class="panel-head">
+        <span class="panel-title">Real-Time Frequency Waterfall</span>
+        <span class="panel-meta">0.05–2.50 Hz · dB above median · white line = tracked BR</span>
+      </div>
+      <canvas id="wfCanvas"></canvas>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <span class="panel-title">Session Timeline &amp; Events</span>
+        <span class="panel-meta" id="sessionMeta">BR trend + state log</span>
+      </div>
+      <div class="timeline-bar">
+        <div class="tl-seg" id="tlOk" style="background: var(--emerald); width: 0%;"></div>
+        <div class="tl-seg" id="tlHold" style="background: var(--rose); width: 0%;"></div>
+        <div class="tl-seg" id="tlMove" style="background: var(--amber); width: 0%;"></div>
+        <div class="tl-seg" id="tlAway" style="background: #475569; width: 0%;"></div>
+      </div>
+      <div class="tl-legend" id="tlLegend">
+        <span><i class="swatch" style="background:var(--emerald)"></i>Breathing 0%</span>
+        <span><i class="swatch" style="background:var(--amber)"></i>Moving 0%</span>
+        <span><i class="swatch" style="background:#475569"></i>Away 0%</span>
+      </div>
+      <canvas id="trendCanvas"></canvas>
+      <div class="event-list" id="eventList"></div>
+    </div>
+  </section>
+
+  <footer>
+    <span>Student experiment — not a medical device · 5.8 GHz ISM band (5725–5875 MHz)</span>
+    <span id="footerRight">Connecting...</span>
+  </footer>
+</div>
+
+<script>
+(() => {
+  const el = (id) => document.getElementById(id);
+  const waveCanvas = el("waveCanvas"), waveCtx = waveCanvas.getContext("2d");
+  const iqCanvas   = el("iqCanvas"),   iqCtx   = iqCanvas.getContext("2d");
+  const wfCanvas   = el("wfCanvas"),   wfCtx   = wfCanvas.getContext("2d");
+  const trCanvas   = el("trendCanvas"), trCtx  = trCanvas.getContext("2d");
+
+  let specFreqs = [];
+  let waterfall = [];
+  const MAX_WF_COLS = 120;
+  let lastWave = { t: [], y: [], status: "measuring", windowMax: 30 };
+  let lastIQ   = { i: [], q: [], status: "measuring" };
+  let lastTrend = [];
+  let soundOn = false;
+  let lastBeepTime = 0;
+
+  // Perceptual dark colormap (0..24 dB)
+  const STOPS = [
+    [0.00, [6, 10, 19]],
+    [0.20, [15, 34, 72]],
+    [0.45, [14, 116, 144]],
+    [0.68, [34, 211, 238]],
+    [0.86, [245, 158, 11]],
+    [1.00, [254, 243, 199]],
+  ];
+  const LUT = new Uint8Array(256 * 3);
+  for (let i = 0; i < 256; i++) {
+    const x = i / 255;
+    let a = STOPS[0], b = STOPS[STOPS.length - 1];
+    for (let j = 0; j < STOPS.length - 1; j++) {
+      if (x >= STOPS[j][0] && x <= STOPS[j + 1][0]) { a = STOPS[j]; b = STOPS[j + 1]; break; }
+    }
+    const f = b[0] === a[0] ? 0 : (x - a[0]) / (b[0] - a[0]);
+    LUT[i * 3]     = Math.round(a[1][0] + f * (b[1][0] - a[1][0]));
+    LUT[i * 3 + 1] = Math.round(a[1][1] + f * (b[1][1] - a[1][1]));
+    LUT[i * 3 + 2] = Math.round(a[1][2] + f * (b[1][2] - a[1][2]));
+  }
+
+  function playAlertTone() {
+    if (!soundOn) return;
+    const now = Date.now();
+    if (now - lastBeepTime < 2500) return;
+    lastBeepTime = now;
+    try {
+      const ac = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = ac.createOscillator();
+      const gain = ac.createGain();
+      osc.type = "sine";
+      osc.frequency.value = 660;
+      gain.gain.setValueAtTime(0.08, ac.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + 0.22);
+      osc.connect(gain); gain.connect(ac.destination);
+      osc.start(); osc.stop(ac.currentTime + 0.24);
+    } catch (_) {}
+  }
+
+  function fitCanvas(canvas) {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const r = canvas.getBoundingClientRect();
+    const w = Math.max(80, Math.round(r.width * dpr));
+    const h = Math.max(60, Math.round(r.height * dpr));
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    return { w, h, dpr };
+  }
+
+  function drawWaveform() {
+    const { w, h, dpr } = fitCanvas(waveCanvas);
+    const ctx = waveCtx;
+    ctx.clearRect(0, 0, w, h);
+    const padL = 48 * dpr, padR = 14 * dpr, padT = 12 * dpr, padB = 24 * dpr;
+    const pw = w - padL - padR, ph = h - padT - padB;
+    const winS = lastWave.windowMax || 30;
+
+    let maxAbs = 2.5;
+    for (let i = 0; i < lastWave.y.length; i++) maxAbs = Math.max(maxAbs, Math.abs(lastWave.y[i]));
+    const yLim = maxAbs * 1.2;
+
+    const mono = `${10 * dpr}px ui-monospace, Consolas, monospace`;
+    ctx.font = mono; ctx.fillStyle = "#64748b";
+    ctx.strokeStyle = "rgba(148, 163, 184, 0.11)"; ctx.lineWidth = 1;
+    ctx.textAlign = "right"; ctx.textBaseline = "middle";
+    for (let k = -2; k <= 2; k++) {
+      const py = padT + ph * (0.5 - k / 4);
+      ctx.beginPath(); ctx.moveTo(padL, py); ctx.lineTo(w - padR, py); ctx.stroke();
+      ctx.fillText(k === 0 ? "0" : ((k / 2) * yLim).toFixed(1), padL - 7 * dpr, py);
+    }
+    ctx.textAlign = "center"; ctx.textBaseline = "top";
+    for (let t = -winS; t <= 0; t += 5) {
+      const px = padL + ((t + winS) / winS) * pw;
+      ctx.beginPath(); ctx.moveTo(px, padT); ctx.lineTo(px, padT + ph); ctx.stroke();
+      ctx.fillText(t === 0 ? "now" : `${t}s`, px, padT + ph + 5 * dpr);
+    }
+    if (lastWave.t.length < 2) return;
+
+    const isAlert = lastWave.status === "moving" || lastWave.status === "breath_hold";
+    const col = lastWave.status === "breath_hold" ? "#fb7185" : lastWave.status === "moving" ? "#fbbf24" : "#38bdf8";
+
+    ctx.save();
+    ctx.beginPath(); ctx.rect(padL, padT, pw, ph); ctx.clip();
+    const xOf = (t) => padL + ((t + winS) / winS) * pw;
+    const yOf = (y) => padT + ph * (0.5 - y / (2 * yLim));
+
+    const grad = ctx.createLinearGradient(0, padT, 0, padT + ph);
+    const rgb = isAlert ? "251,113,133" : "56,189,248";
+    grad.addColorStop(0, `rgba(${rgb},0.26)`);
+    grad.addColorStop(0.5, `rgba(${rgb},0.02)`);
+    grad.addColorStop(1, `rgba(${rgb},0.26)`);
+
+    ctx.beginPath();
+    ctx.moveTo(xOf(lastWave.t[0]), padT + ph / 2);
+    for (let i = 0; i < lastWave.t.length; i++) ctx.lineTo(xOf(lastWave.t[i]), yOf(lastWave.y[i]));
+    ctx.lineTo(xOf(lastWave.t[lastWave.t.length - 1]), padT + ph / 2);
+    ctx.closePath(); ctx.fillStyle = grad; ctx.fill();
+
+    ctx.beginPath();
+    for (let i = 0; i < lastWave.t.length; i++) {
+      const px = xOf(lastWave.t[i]), py = yOf(lastWave.y[i]);
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.strokeStyle = col; ctx.lineWidth = 2.0 * dpr; ctx.lineJoin = "round"; ctx.stroke();
+
+    const lx = xOf(lastWave.t[lastWave.t.length - 1]), ly = yOf(lastWave.y[lastWave.y.length - 1]);
+    ctx.beginPath(); ctx.arc(lx, ly, 4 * dpr, 0, Math.PI * 2); ctx.fillStyle = col; ctx.fill();
+    ctx.restore();
+  }
+
+  function drawIQ() {
+    const { w, h, dpr } = fitCanvas(iqCanvas);
+    const ctx = iqCtx;
+    ctx.clearRect(0, 0, w, h);
+    const cx = w / 2, cy = h / 2;
+    const rad = Math.min(w, h) * 0.40;
+
+    // Polar radar graticule
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.14)";
+    ctx.lineWidth = 1;
+    for (const f of [0.33, 0.66, 1.0]) {
+      ctx.beginPath(); ctx.arc(cx, cy, rad * f, 0, Math.PI * 2); ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.moveTo(cx - rad, cy); ctx.lineTo(cx + rad, cy);
+    ctx.moveTo(cx, cy - rad); ctx.lineTo(cx, cy + rad);
+    ctx.stroke();
+
+    const mono = `${9.5 * dpr}px ui-monospace, Consolas, monospace`;
+    ctx.font = mono; ctx.fillStyle = "#64748b";
+    ctx.textAlign = "left"; ctx.textBaseline = "middle";
+    ctx.fillText("I", cx + rad + 5 * dpr, cy);
+    ctx.textAlign = "center"; ctx.textBaseline = "bottom";
+    ctx.fillText("Q", cx, cy - rad - 4 * dpr);
+
+    const n = lastIQ.i.length;
+    if (n < 2) return;
+
+    let lim = 3.0;
+    for (let k = 0; k < n; k++) lim = Math.max(lim, Math.hypot(lastIQ.i[k], lastIQ.q[k]));
+    lim *= 1.15;
+
+    ctx.textAlign = "right"; ctx.textBaseline = "top";
+    ctx.fillText(`±${lim.toFixed(1)}‰`, w - 8 * dpr, 8 * dpr);
+
+    // Fading phosphor trail
+    for (let k = 1; k < n; k++) {
+      const a = k / n;
+      const x0 = cx + (lastIQ.i[k - 1] / lim) * rad;
+      const y0 = cy - (lastIQ.q[k - 1] / lim) * rad;
+      const x1 = cx + (lastIQ.i[k] / lim) * rad;
+      const y1 = cy - (lastIQ.q[k] / lim) * rad;
+      ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1);
+      ctx.strokeStyle = lastIQ.status === "moving"
+        ? `rgba(251, 191, 36, ${0.12 + 0.85 * a})`
+        : `rgba(56, 189, 248, ${0.10 + 0.88 * a})`;
+      ctx.lineWidth = (1.1 + 1.4 * a) * dpr;
+      ctx.stroke();
+    }
+    const lx = cx + (lastIQ.i[n - 1] / lim) * rad;
+    const ly = cy - (lastIQ.q[n - 1] / lim) * rad;
+    ctx.beginPath(); ctx.arc(lx, ly, 4.2 * dpr, 0, Math.PI * 2);
+    ctx.fillStyle = lastIQ.status === "moving" ? "#fbbf24" : "#34d399";
+    ctx.fill();
+  }
+
+  function drawWaterfall() {
+    const { w, h, dpr } = fitCanvas(wfCanvas);
+    const ctx = wfCtx;
+    ctx.clearRect(0, 0, w, h);
+    const padL = 56 * dpr, padR = 48 * dpr, padT = 10 * dpr, padB = 24 * dpr;
+    const pw = Math.max(10, w - padL - padR), ph = Math.max(10, h - padT - padB);
+    const fMin = specFreqs.length ? specFreqs[0] : 0.05;
+    const fMax = specFreqs.length ? specFreqs[specFreqs.length - 1] : 2.5;
+    const yOfFreq = (f) => padT + ph * (1 - (f - fMin) / (fMax - fMin));
+
+    const nCols = MAX_WF_COLS;
+    const nBins = specFreqs.length || 96;
+    if (waterfall.length > 0 && nBins > 1) {
+      const off = document.createElement("canvas");
+      off.width = nCols; off.height = nBins;
+      const octx = off.getContext("2d");
+      const img = octx.createImageData(nCols, nBins);
+      const data = img.data;
+      for (let p = 0; p < data.length; p += 4) {
+        data[p] = LUT[0]; data[p + 1] = LUT[1]; data[p + 2] = LUT[2]; data[p + 3] = 255;
+      }
+      const startCol = nCols - waterfall.length;
+      for (let c = 0; c < waterfall.length; c++) {
+        const col = waterfall[c].db;
+        const x = startCol + c;
+        if (x < 0 || x >= nCols) continue;
+        for (let b = 0; b < Math.min(nBins, col.length); b++) {
+          const row = nBins - 1 - b;
+          const norm = Math.max(0, Math.min(1, col[b] / 24.0));
+          const li = Math.round(norm * 255) * 3;
+          const idx = (row * nCols + x) * 4;
+          data[idx] = LUT[li]; data[idx + 1] = LUT[li + 1]; data[idx + 2] = LUT[li + 2]; data[idx + 3] = 255;
+        }
+      }
+      octx.putImageData(img, 0, 0);
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(off, padL, padT, pw, ph);
+    }
+
+    const mono = `${9.5 * dpr}px ui-monospace, Consolas, monospace`;
+    ctx.font = mono;
+    ctx.save();
+    ctx.setLineDash([5 * dpr, 4 * dpr]);
+    ctx.lineWidth = 1 * dpr;
+    ctx.strokeStyle = "rgba(226, 232, 240, 0.32)";
+    for (const fl of [0.6, 0.8]) {
+      const py = yOfFreq(fl);
+      ctx.beginPath(); ctx.moveTo(padL, py); ctx.lineTo(padL + pw, py); ctx.stroke();
+    }
+    ctx.restore();
+
+    ctx.textAlign = "left"; ctx.textBaseline = "top";
+    ctx.fillStyle = "rgba(56, 189, 248, 0.9)";
+    ctx.fillText("BREATHING (6–36 /min)", padL + 7 * dpr, yOfFreq(0.56));
+    ctx.fillStyle = "rgba(52, 211, 153, 0.85)";
+    ctx.fillText("HEART BAND (48–150 bpm)", padL + 7 * dpr, padT + 5 * dpr);
+
+    if (waterfall.length > 1) {
+      const startCol = nCols - waterfall.length;
+      ctx.beginPath();
+      let on = false;
+      for (let c = 0; c < waterfall.length; c++) {
+        const brHz = waterfall[c].br_hz;
+        if (brHz == null) { on = false; continue; }
+        const px = padL + ((startCol + c + 0.5) / nCols) * pw;
+        const py = yOfFreq(brHz);
+        if (!on) { ctx.moveTo(px, py); on = true; } else ctx.lineTo(px, py);
+      }
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.92)";
+      ctx.lineWidth = 2.0 * dpr;
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = "#94a3b8"; ctx.textAlign = "right"; ctx.textBaseline = "middle";
+    for (const ft of [0.2, 0.5, 1.0, 1.5, 2.0, 2.5]) {
+      ctx.fillText(`${ft.toFixed(1)} Hz`, padL - 7 * dpr, yOfFreq(ft));
+    }
+    ctx.textAlign = "center"; ctx.textBaseline = "top"; ctx.fillStyle = "#64748b";
+    for (let s = -60; s <= 0; s += 15) {
+      ctx.fillText(s === 0 ? "now" : `${s}s`, padL + ((s + 60) / 60) * pw, padT + ph + 5 * dpr);
+    }
+
+    const cbX = padL + pw + 10 * dpr, cbW = 9 * dpr;
+    const cbGrad = ctx.createLinearGradient(0, padT + ph, 0, padT);
+    for (const [stop, rgb] of STOPS) cbGrad.addColorStop(stop, `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`);
+    ctx.fillStyle = cbGrad; ctx.fillRect(cbX, padT, cbW, ph);
+    ctx.fillStyle = "#94a3b8"; ctx.textAlign = "left";
+    ctx.textBaseline = "top";    ctx.fillText("+24", cbX + cbW + 4 * dpr, padT);
+    ctx.textBaseline = "middle"; ctx.fillText("+12", cbX + cbW + 4 * dpr, padT + ph / 2);
+    ctx.textBaseline = "bottom"; ctx.fillText("0 dB", cbX + cbW + 4 * dpr, padT + ph);
+  }
+
+  function drawTrend() {
+    const { w, h, dpr } = fitCanvas(trCanvas);
+    const ctx = trCtx;
+    ctx.clearRect(0, 0, w, h);
+    const padL = 32 * dpr, padR = 10 * dpr, padT = 10 * dpr, padB = 14 * dpr;
+    const pw = w - padL - padR, ph = h - padT - padB;
+
+    const mono = `${9 * dpr}px ui-monospace, Consolas, monospace`;
+    ctx.font = mono; ctx.fillStyle = "#64748b"; ctx.textAlign = "right"; ctx.textBaseline = "middle";
+    const yMin = 6, yMax = 30;
+    const yOf = (br) => padT + ph * (1 - (Math.max(yMin, Math.min(yMax, br)) - yMin) / (yMax - yMin));
+    for (const v of [10, 18, 26]) {
+      const py = yOf(v);
+      ctx.strokeStyle = "rgba(148,163,184,0.12)";
+      ctx.beginPath(); ctx.moveTo(padL, py); ctx.lineTo(w - padR, py); ctx.stroke();
+      ctx.fillText(String(v), padL - 5 * dpr, py);
+    }
+
+    if (lastTrend.length < 2) {
+      ctx.textAlign = "center"; ctx.fillText("BR history (/min)", padL + pw / 2, padT + ph / 2);
+      return;
+    }
+    const t0 = lastTrend[0].t, t1 = Math.max(t0 + 10, lastTrend[lastTrend.length - 1].t);
+    ctx.beginPath();
+    let on = false;
+    for (const pt of lastTrend) {
+      if (pt.br == null) { on = false; continue; }
+      const px = padL + ((pt.t - t0) / (t1 - t0)) * pw;
+      const py = yOf(pt.br);
+      if (!on) { ctx.moveTo(px, py); on = true; } else ctx.lineTo(px, py);
+    }
+    ctx.strokeStyle = "#34d399"; ctx.lineWidth = 2.0 * dpr; ctx.stroke();
+  }
+
+  function applySession(sess) {
+    if (!sess) return;
+    const s = sess.state_secs || {};
+    const tot = (s.ok || 0) + (s.moving || 0) + (s.breath_hold || 0) + (s["no person"] || 0) + 1e-6;
+    const pOk = Math.round(((s.ok || 0) / tot) * 100);
+    const pHold = Math.round(((s.breath_hold || 0) / tot) * 100);
+    const pMove = Math.round(((s.moving || 0) / tot) * 100);
+    const pAway = Math.max(0, 100 - pOk - pHold - pMove);
+
+    el("tlOk").style.width = `${pOk}%`;
+    el("tlHold").style.width = `${pHold}%`;
+    el("tlMove").style.width = `${pMove}%`;
+    el("tlAway").style.width = `${pAway}%`;
+    el("tlLegend").innerHTML =
+      `<span><i class="swatch" style="background:var(--emerald)"></i>Breathing ${pOk}%</span>` +
+      (pHold > 0 ? `<span><i class="swatch" style="background:var(--rose)"></i>Pause ${pHold}%</span>` : "") +
+      `<span><i class="swatch" style="background:var(--amber)"></i>Moving ${pMove}%</span>` +
+      `<span><i class="swatch" style="background:#475569"></i>Away ${pAway}%</span>`;
+
+    el("apneaCountTag").textContent = `${sess.apnea_count || 0} event${sess.apnea_count === 1 ? "" : "s"}`;
+
+    lastTrend = sess.br_trend || [];
+    drawTrend();
+
+    const evs = (sess.events || []).slice().reverse();
+    el("eventList").innerHTML = evs.length
+      ? evs.map((e) => `<div class="ev-item"><span class="ev-t">${e.t}</span><span class="ev-${e.kind || "muted"}">${e.msg}</span></div>`).join("")
+      : `<div class="ev-item"><span class="ev-muted">No state transitions yet...</span></div>`;
+  }
+
+  function applyState(d) {
+    const mp = el("modePill");
+    mp.textContent = d.mode || "UNKNOWN";
+    mp.className = "pill " + (d.is_hardware ? "hw" : d.is_sim ? "sim" : "replay");
+    el("chirpPill").textContent = d.avg_chirps ? "8-CHIRP AVG" : "1-CHIRP";
+    el("chirpPill").style.display = d.is_replay ? "none" : "inline-block";
+
+    el("btnPause").textContent = d.paused ? "Resume" : "Pause";
+    const recBtn = el("btnRecord");
+    recBtn.textContent = d.recording ? "Stop Rec" : "Record";
+    recBtn.className = d.recording ? "btn active-red" : "btn";
+
+    const eb = el("errorBanner");
+    if (d.error) { eb.style.display = "block"; eb.textContent = "ERROR: " + d.error; }
+    else eb.style.display = "none";
+
+    el("rateTag").textContent = `${(d.cap_rate_hz || 0).toFixed(1)} Hz`;
+    el("rxInfo").textContent = d.rx_info || "RX: --";
+
+    let foot = `t = ${(d.elapsed_s || 0).toFixed(1)} s`;
+    if (d.done) foot += " · Finished";
+    if (d.saved_path) foot += ` · Saved: ${d.saved_path}`;
+    el("footerRight").textContent = foot;
+
+    applySession(d.session);
+
+    const v = d.vitals;
+    const badge = el("statusBadge");
+    if (!v) {
+      badge.textContent = d.paused ? "PAUSED" : "MEASURING";
+      badge.className = "status-badge status-measuring";
+      el("statusDetail").textContent = "Waiting for signal...";
+      return;
+    }
+
+    const st = d.paused ? "paused" : v.status;
+    badge.textContent = st === "breath_hold" ? "BREATH PAUSE" : st.toUpperCase();
+    badge.className = "status-badge " + (
+      st === "ok" ? "status-ok" :
+      st === "breath_hold" ? "status-apnea" :
+      st === "moving" ? "status-moving" :
+      st === "measuring" ? "status-measuring" : "status-noperson"
+    );
+
+    // Apnea banner & card
+    const ab = el("apneaBanner");
+    const apVal = el("apneaVal");
+    if (v.status === "breath_hold") {
+      ab.style.display = "block";
+      ab.textContent = `BREATH PAUSE DETECTED (${v.apnea_duration_s.toFixed(0)} s) — Person still, chest motion flatlined`;
+      apVal.textContent = `${v.apnea_duration_s.toFixed(0)}`;
+      apVal.className = "metric-val ap-on";
+      el("apneaUnit").textContent = "sec";
+      el("apneaSub").textContent = v.hr_bpm ? `Clean HR check: ${Math.round(v.hr_bpm)} bpm` : "Watching for next breath...";
+      playAlertTone();
+    } else {
+      ab.style.display = "none";
+      apVal.textContent = v.status === "ok" ? "Clear" : "--";
+      apVal.className = "metric-val" + (v.status === "ok" ? " hr-on" : "");
+      el("apneaUnit").textContent = "";
+      el("apneaSub").textContent = v.status === "ok" ? "Monitoring pauses (>8 s)" : "Active once breathing locks";
+    }
+
+    el("activityTag").textContent =
+      v.activity === "large_motion" ? "Large motion" :
+      v.activity === "fidgeting" ? "Fidgeting" : "Still";
+
+    // Continuous live assessment strip & extra metrics
+    el("assessText").textContent = v.assessment || v.status_detail || "";
+    const pc = el("presChip");
+    pc.textContent = `Presence: ${v.presence_pct ?? 0}%`;
+    pc.className = "chip " + ((v.presence_pct || 0) >= 65 ? "ok" : (v.presence_pct || 0) >= 30 ? "warn" : "");
+    el("depthChip").textContent = `Depth: ${v.br_depth_label || "--"} (${(v.br_depth_rel || 0).toFixed(1)})`;
+    el("regChip").textContent = `Regularity: ${v.br_regularity_pct ?? 0}%`;
+    const dc = el("dopplerChip");
+    dc.textContent = `Doppler: ${(v.doppler_rate_mrads || 0).toFixed(0)} mrad/s`;
+    dc.className = "chip " + ((v.doppler_rate_mrads || 0) > 25 ? "warn" : "");
+
+    // Breathing card: locked value when confirmed, live ~estimate + confidence otherwise
+    const brEl = el("brVal");
+    const brConf = v.br_conf ?? 0;
+    const brTag = el("brConfTag");
+    if (v.br_bpm != null) {
+      brEl.textContent = v.br_bpm.toFixed(1);
+      brEl.className = "metric-val br-on";
+      brTag.textContent = `LOCKED ${brConf}%`;
+    } else if (v.status === "breath_hold") {
+      brEl.textContent = "0.0";
+      brEl.className = "metric-val ap-on";
+      brTag.textContent = "PAUSED";
+    } else if (v.br_est_bpm != null) {
+      brEl.textContent = `~${v.br_est_bpm.toFixed(1)}`;
+      brEl.className = "metric-val est";
+      brTag.textContent = `EST ${brConf}%`;
+    } else {
+      brEl.textContent = "--";
+      brEl.className = "metric-val";
+      brTag.textContent = "WARMING UP";
+    }
+    el("brConfFill").style.width = `${brConf}%`;
+    el("brConfFill").style.background = v.br_bpm != null ? "var(--cyan)" : "var(--amber)";
+    el("brSnr").textContent = v.br_snr_db != null
+      ? `SNR: ${v.br_snr_db.toFixed(1)} dB` + (v.status === "moving" && v.last_clean_br_bpm ? ` · last ${v.last_clean_br_bpm.toFixed(1)}` : "")
+      : "Peak SNR: --";
+    el("brWinTag").textContent = `${Math.min(v.window_filled_s || 0, d.window_max_s || 30).toFixed(0)} / ${(d.window_max_s || 30).toFixed(0)} s`;
+
+    // Heart rate card: locked when steady, continuous ~estimate + confidence + harmonic check otherwise
+    const hrEl = el("hrVal");
+    const hrConf = v.hr_conf ?? 0;
+    const hrTag = el("hrConfTag");
+    if (v.hr_bpm != null) {
+      hrEl.textContent = Math.round(v.hr_bpm).toString();
+      hrEl.className = "metric-val hr-on";
+      hrTag.textContent = (v.status === "breath_hold" ? "HOLD " : "STEADY ") + `${hrConf}%`;
+    } else if (v.hr_est_bpm != null) {
+      hrEl.textContent = `~${Math.round(v.hr_est_bpm)}`;
+      hrEl.className = "metric-val est";
+      hrTag.textContent = `EST ${hrConf}%`;
+    } else {
+      hrEl.textContent = "--";
+      hrEl.className = "metric-val";
+      hrTag.textContent = "WARMING UP";
+    }
+    el("hrConfFill").style.width = `${hrConf}%`;
+    el("hrConfFill").style.background = v.hr_bpm != null ? "var(--emerald)" : "var(--amber)";
+    el("hrSnr").textContent = v.hr_snr_db != null ? `SNR: ${v.hr_snr_db.toFixed(1)} dB` : "Estimating (0.8–2.5 Hz)";
+    el("hrHarmTag").textContent = v.hr_harmonic_note ? `⚠ ${v.hr_harmonic_note}` : "experimental";
+
+    el("statusDetail").textContent = v.status_detail || "";
+    const mrad = v.phase_mrad;
+    el("motionVal").textContent = mrad != null ? `3-8 Hz: ${mrad.toFixed(2)} mrad` : "3-8 Hz: -- mrad";
+    const pct = mrad != null ? Math.min(100, (mrad / 5.0) * 100) : 0;
+    const fill = el("motionFill");
+    fill.style.width = `${pct}%`;
+    fill.style.background = mrad != null && mrad > (d.moving_threshold_mrad || 1.5)
+      ? "linear-gradient(90deg, #f59e0b, #fb7185)"
+      : "linear-gradient(90deg, #38bdf8, #34d399)";
+
+    lastWave = { t: v.trace_t || [], y: v.trace_y || [], status: v.status, windowMax: d.window_max_s || 30 };
+    lastIQ   = { i: v.iq_i || [], q: v.iq_q || [], status: v.status };
+    drawWaveform();
+    drawIQ();
+  }
+
+  async function post(url) {
+    try { const r = await fetch(url, { method: "POST" }); return await r.json(); }
+    catch (_) { return null; }
+  }
+  el("btnPause").onclick = () => post("/api/pause");
+  el("btnReset").onclick = async () => {
+    waterfall = []; lastWave.t = []; lastWave.y = []; lastIQ.i = []; lastIQ.q = []; lastTrend = [];
+    drawWaveform(); drawIQ(); drawWaterfall(); drawTrend();
+    await post("/api/reset");
+  };
+  el("btnRecord").onclick = () => post("/api/record");
+  el("btnSound").onclick = () => {
+    soundOn = !soundOn;
+    el("btnSound").textContent = soundOn ? "Sound: On" : "Sound: Off";
+    el("btnSound").className = soundOn ? "btn active-cyan" : "btn";
+  };
+
+  function connect() {
+    const es = new EventSource("/api/stream");
+    es.addEventListener("init", (ev) => {
+      const d = JSON.parse(ev.data);
+      if (d.spec_freqs) specFreqs = d.spec_freqs;
+      if (d.waterfall) waterfall = d.waterfall.slice(-MAX_WF_COLS);
+      applyState(d);
+      drawWaterfall();
+    });
+    es.addEventListener("frame", (ev) => {
+      const d = JSON.parse(ev.data);
+      if (d.waterfall_col) {
+        waterfall.push(d.waterfall_col);
+        if (waterfall.length > MAX_WF_COLS) waterfall.shift();
+        drawWaterfall();
+      }
+      applyState(d);
+    });
+    es.onerror = () => { el("footerRight").textContent = "Reconnecting..."; };
+  }
+
+  window.addEventListener("resize", () => { drawWaveform(); drawIQ(); drawWaterfall(); drawTrend(); });
+  drawWaveform(); drawIQ(); drawWaterfall(); drawTrend();
+  connect();
+})();
+</script>
+</body>
+</html>

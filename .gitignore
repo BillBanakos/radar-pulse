@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Recordings & scratch outputs
+results/
+*.npz
+*.csv
+diag_phase.py
+
+# Local handover notes
+realtime_vitals_radar_handover.md
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
